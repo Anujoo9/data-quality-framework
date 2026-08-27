@@ -1,0 +1,62 @@
+# Local dev / demo stack: Postgres + a "runner" service that seeds the
+# sample warehouse once and then runs the quality checks on a schedule.
+#
+# NOTE: this was written for and is meant to run on your own machine.
+# Pulling base images (postgres:16, python:3.11-slim) requires registry
+# access this sandbox's Docker daemon does not have, so `docker compose up`
+# was NOT run/verified here -- see the README's "Sample Output" section for
+# a real run captured directly against the local Postgres instance instead.
+#
+# Usage on a machine with normal registry access:
+#   docker compose up --build
+#   # then open ./reports/report.html after the first run completes
+
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: dq_framework
+    ports:
+      - "5432:5432"
+    volumes:
+      - dq_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  runner:
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DQ_CONN_STRING: postgresql+psycopg2://postgres:postgres@postgres:5432/dq_framework
+      # How often to re-run the quality gate, in seconds. A real deployment
+      # would more likely trigger this from Airflow/cron/CI on a schedule
+      # rather than a sleep loop inside the container -- see this repo's
+      # README "Design Notes" section -- but this keeps the demo self
+      # contained to `docker compose up` with no external scheduler.
+      RUN_INTERVAL_SECONDS: "3600"
+    volumes:
+      - ./reports:/reports
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        python seed/create_sample_tables.py --conn-string "$$DQ_CONN_STRING"
+        while true; do
+          echo "[runner] $$(date -u +%FT%TZ) running quality checks..."
+          python -m dqframework.cli run \
+            --config examples/checks.yaml \
+            --conn-string "$$DQ_CONN_STRING" \
+            --html-report /reports/report.html
+          echo "[runner] exit code $$?; sleeping $${RUN_INTERVAL_SECONDS}s"
+          sleep "$$RUN_INTERVAL_SECONDS"
+        done
+
+volumes:
+  dq_postgres_data:

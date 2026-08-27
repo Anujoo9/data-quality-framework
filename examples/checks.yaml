@@ -1,0 +1,77 @@
+# Example data quality config exercising every check type in dqframework,
+# against the sample warehouse created by seed/create_sample_tables.py.
+#
+# Run it with:
+#   dq-check run --config examples/checks.yaml \
+#       --conn-string postgresql+psycopg2://postgres:postgres@127.0.0.1:5432/dq_framework \
+#       --html-report report.html
+#
+# The seeded data intentionally contains a mix of problems (see
+# seed/create_sample_tables.py's docstring), so this run is expected to
+# produce BOTH passes and failures -- that mix is the point of the demo.
+
+tables:
+  - name: customers
+    checks:
+      - type: row_count_threshold
+        params:
+          min_rows: 5
+          max_rows: 100000
+      - type: null_percentage
+        params:
+          column: email
+          max_percent: 10
+      - type: uniqueness
+        params:
+          columns: customer_id
+      - type: freshness
+        params:
+          timestamp_column: updated_at
+          max_staleness_minutes: 60  # 1 hour SLA -- the seeded sync is ~5 days stale
+
+  - name: orders
+    checks:
+      - type: row_count_threshold
+        params:
+          min_rows: 5
+          max_rows: 100000
+      - type: accepted_values
+        params:
+          column: status
+          allowed_values: [pending, shipped, delivered, cancelled]
+      - type: freshness
+        params:
+          timestamp_column: updated_at
+          max_staleness_minutes: 360  # 6 hour SLA -- the orders load is healthy
+      - type: referential_integrity
+        params:
+          column: customer_id
+          ref_table: customers
+          ref_column: customer_id
+
+  - name: order_items
+    checks:
+      - type: row_count_threshold
+        params:
+          min_rows: 1
+          max_rows: 100000
+      - type: referential_integrity
+        params:
+          column: product_id
+          ref_table: products
+          ref_column: product_id
+      - type: referential_integrity
+        params:
+          column: order_id
+          ref_table: orders
+          ref_column: order_id
+
+  - name: products
+    checks:
+      - type: uniqueness
+        params:
+          columns: sku
+      - type: null_percentage
+        params:
+          column: price
+          max_percent: 0

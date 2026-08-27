@@ -1,0 +1,19 @@
+SQLAlchemy>=2.0,<3.0
+PyYAML>=6.0,<7.0
+click>=8.1,<9.0
+rich>=13.0,<16.0
+
+# Postgres driver. Used to run the framework against the local Postgres
+# instance in this project (seed script, integration tests, sample output).
+# NOT a hard runtime dependency of dqframework itself -- swap for
+# snowflake-sqlalchemy, mysqlclient, etc. depending on your target database.
+psycopg2-binary>=2.9,<3.0
+
+# Dev / CI only.
+pytest>=8.0,<10.0
+ruff>=0.6,<1.0
+
+# Optional: uncomment to run the checks against Snowflake. Not installed
+# or exercised in this repo/CI (no Snowflake instance available here) --
+# see README "Design Notes" for what that would look like.
+# snowflake-sqlalchemy>=1.6,<2.0
